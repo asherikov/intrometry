@@ -9,6 +9,7 @@
 
 #include <ariles2/visitors/namevalue2.h>
 #include <atomic>
+#include <mutex>
 #include <thread_supervisor/supervisor.h>
 
 #include <pjmsg_mcap_wrapper/writer.h>
@@ -110,7 +111,6 @@ namespace
         ariles2::namevalue2::Writer writer_;
 
         std::mutex mutex_in_;
-        std::mutex mutex_out_;
         std::atomic<bool> flushed_;
 
     public:
@@ -138,13 +138,18 @@ namespace
         {
             if (not flushed_)
             {
-                if (mutex_in_.try_lock() && mutex_out_.try_lock())
+                // writer_mutex_ of the sink serializes all serialize() calls,
+                // so only the swap must be guarded here: it must not interleave
+                // with a concurrent user write
+                std::unique_lock<std::mutex> lock_in(mutex_in_, std::try_to_lock);
+                if (lock_in.owns_lock())
                 {
+                    // swap may throw, and the mutex must be released even then,
+                    // otherwise the source is never serialized again
                     data_->swap();
-                    mutex_in_.unlock();
+                    lock_in.unlock();
                     mcap_writer.write(*(data_->message_out_));
                     flushed_ = true;
-                    mutex_out_.unlock();
                 }
             }
         }
@@ -212,6 +217,10 @@ namespace intrometry::pjmsg_mcap::sink
     protected:
         pjmsg_mcap_wrapper::Writer mcap_writer_;
 
+        // serializes access to mcap_writer_: the spin thread serializes pending
+        // sources while the user may request a flush at any time
+        std::mutex writer_mutex_;
+
     public:
         std::atomic<uint32_t> names_version_;
 
@@ -261,7 +270,12 @@ namespace intrometry::pjmsg_mcap::sink
 
         virtual ~Implementation()
         {
-            thread_supervisor_.stop();
+            // if the thread does not stop in time the supervisor terminates the
+            // process from its own destructor, leaving the file without a footer
+            if (not thread_supervisor_.stop())
+            {
+                thread_supervisor_.log("Spin thread did not terminate in time, the recording may be incomplete.");
+            }
         }
 
 
@@ -275,23 +289,54 @@ namespace intrometry::pjmsg_mcap::sink
 
                 while (not thread_supervisor_.isInterrupted())
                 {
-                    flush();
+                    {
+                        const std::lock_guard<std::mutex> lock(writer_mutex_);
+                        serialize();
+                    }
 
                     timer.step();
                 }
-                flush();
+
+                try
+                {
+                    flush();
+                }
+                catch (const std::exception &e)
+                {
+                    thread_supervisor_.log("Failed to flush on termination: ", e.what());
+                }
             }
             else
             {
                 thread_supervisor_.log("Incorrect spin rate");
             }
+
             thread_supervisor_.interrupt();
+        }
+
+
+        // writer_mutex_ must be held
+        void serialize()
+        {
+            sources_.tryFlush([this](WriterWrapper &writer) { writer.serialize(mcap_writer_); });
         }
 
 
         void flush()
         {
-            sources_.tryFlush([this](WriterWrapper &writer) { writer.serialize(mcap_writer_); });
+            const std::lock_guard<std::mutex> lock(writer_mutex_);
+            serialize();
+
+            // a full disk must not take the application down: the failure is
+            // reported when the file is closed
+            try
+            {
+                mcap_writer_.flush();
+            }
+            catch (const std::exception &e)
+            {
+                thread_supervisor_.log("Failed to flush MCAP file: ", e.what());
+            }
         }
     };
 }  // namespace intrometry::pjmsg_mcap::sink

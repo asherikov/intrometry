@@ -15,18 +15,26 @@
 namespace intrometry
 {
     /**
-     * @brief Data source (parameters).
-     *
-     * Currently contains only parameters that can be used when assigning a
-     * bare ariles class to an intrometry sink.
+     * @brief Data source.
      *
      * @ingroup API
      */
     class Source
     {
     public:
-        class Parameters
+        /**
+         * @brief Data source (parameters).
+         *
+         * Currently contains only parameters that can be used when assigning a
+         * bare ariles class to an intrometry sink.
+         *
+         * @ingroup API
+         */
+        class Parameters : public ariles2::DefaultBase
         {
+#define ARILES2_ENTRIES(v) ARILES2_ENTRY_(v, persistent_structure)
+#include ARILES2_INITIALIZE
+
         public:
             /**
              * If true assume that the number and order of entries is

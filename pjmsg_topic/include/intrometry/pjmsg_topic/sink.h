@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include <ariles2/ariles.h>
+
 #include <intrometry/sink.h>
 #include <intrometry/backend/utils.h>
 
@@ -17,8 +19,13 @@ namespace intrometry::pjmsg_topic
 {
     namespace sink
     {
-        class INTROMETRY_PUBLIC Parameters
+        class INTROMETRY_PUBLIC Parameters : public ariles2::DefaultBase
         {
+#define ARILES2_ENTRIES(v)                                                                                             \
+    ARILES2_ENTRY_(v, rate)                                                                                            \
+    ARILES2_ENTRY_(v, id)
+#include ARILES2_INITIALIZE
+
         public:
             /**
              * publish rate (system clock),

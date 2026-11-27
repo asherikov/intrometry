@@ -11,6 +11,9 @@
 
 #include <filesystem>
 
+#include <ariles2/ariles.h>
+#include <ariles2/adapters/std_filesystem_path.h>
+
 #include <intrometry/sink.h>
 #include <intrometry/backend/utils.h>
 
@@ -19,8 +22,15 @@ namespace intrometry::pjmsg_mcap
 {
     namespace sink
     {
-        class INTROMETRY_PUBLIC Parameters
+        class INTROMETRY_PUBLIC Parameters : public ariles2::DefaultBase
         {
+#define ARILES2_ENTRIES(v)                                                                                             \
+    ARILES2_ENTRY_(v, rate)                                                                                            \
+    ARILES2_ENTRY_(v, id)                                                                                              \
+    ARILES2_ENTRY_(v, directory)                                                                                       \
+    ARILES2_ENTRY_(v, compression)
+#include ARILES2_INITIALIZE
+
         public:
             /**
              * publish rate (system clock),
@@ -34,7 +44,7 @@ namespace intrometry::pjmsg_mcap
             /// output directory
             std::filesystem::path directory_;
 
-            enum class INTROMETRY_PUBLIC Compression // NOLINT
+            enum class INTROMETRY_PUBLIC Compression  // NOLINT
             {
                 NONE,
                 ZSTD
