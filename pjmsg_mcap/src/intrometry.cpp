@@ -290,7 +290,7 @@ namespace intrometry::pjmsg_mcap::sink
                 while (not thread_supervisor_.isInterrupted())
                 {
                     {
-                        const std::lock_guard<std::mutex> lock(writer_mutex_);
+                        const std::scoped_lock lock(writer_mutex_);
                         serialize();
                     }
 
@@ -324,7 +324,7 @@ namespace intrometry::pjmsg_mcap::sink
 
         void flush()
         {
-            const std::lock_guard<std::mutex> lock(writer_mutex_);
+            const std::scoped_lock lock(writer_mutex_);
             serialize();
 
             // a full disk must not take the application down: the failure is

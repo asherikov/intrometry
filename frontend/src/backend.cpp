@@ -66,7 +66,7 @@ namespace intrometry::backend
     {
         std::string result;
         result.resize(input_id.size());
-        std::transform(
+        std::transform( // NOLINT
                 input_id.cbegin(),
                 input_id.cend(),
                 result.begin(),
@@ -152,9 +152,7 @@ namespace intrometry::backend
     }
 
     /// @todo requires string copy
-    SourceContainerBase::Key SourceContainerBase::getKey(
-            const std::string &id,
-            const ariles2::DefaultBase &source)
+    SourceContainerBase::Key SourceContainerBase::getKey(const std::string &id, const ariles2::DefaultBase &source)
     {
         // source.arilesDefaultID()
         // this is redundant and less reliable than type_index
