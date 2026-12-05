@@ -10,5 +10,6 @@
 #pragma once
 
 #include "combo.h"
+#include "multi_sink.h"
 
 /// @defgroup API User API

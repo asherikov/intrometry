@@ -19,12 +19,15 @@ endif()
 find_package(ariles2-core REQUIRED)
 
 
-add_library(${PROJECT_NAME} INTERFACE)
-set_target_properties(${PROJECT_NAME} PROPERTIES EXPORT_NAME frontend)
-target_link_libraries(${PROJECT_NAME}
-    INTERFACE ariles2::core
+add_library(${PROJECT_NAME} STATIC
+    src/multi_sink.cpp
 )
-target_include_directories(${PROJECT_NAME} INTERFACE
+set_target_properties(${PROJECT_NAME} PROPERTIES EXPORT_NAME frontend)
+
+target_link_libraries(${PROJECT_NAME}
+    PUBLIC ariles2::core
+)
+target_include_directories(${PROJECT_NAME} PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
