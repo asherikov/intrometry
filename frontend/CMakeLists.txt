@@ -21,6 +21,7 @@ find_package(ariles2-core REQUIRED)
 
 add_library(${PROJECT_NAME} INTERFACE)
 set_target_properties(${PROJECT_NAME} PROPERTIES EXPORT_NAME frontend)
+
 target_link_libraries(${PROJECT_NAME}
     INTERFACE ariles2::core
 )
