@@ -94,9 +94,14 @@ namespace intrometry
             forEach([&id, &source](Sink &sink) { sink.retract(id, source); });
         }
 
-        void write(const std::string &id, const ariles2::DefaultBase &source, const uint64_t timestamp = 0) override
+        void write(
+                const std::string &id,
+                const ariles2::DefaultBase &source,
+                const uint64_t timestamp = 0,
+                const bool skip_buffer = false) override
         {
-            forEach([&id, &source, timestamp](Sink &sink) { sink.write(id, source, timestamp); });
+            forEach([&id, &source, timestamp, skip_buffer](Sink &sink)
+                    { sink.write(id, source, timestamp, skip_buffer); });
         }
 
         void flush() override

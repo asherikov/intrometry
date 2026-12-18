@@ -11,6 +11,9 @@
 #include <intrometry/pjmsg_topic/all.h>
 #include "common.h"
 
+#include <mutex>
+#include <vector>
+
 #include <rclcpp/rclcpp.hpp>
 #include <plotjuggler_msgs/msg/statistics_names.hpp>
 #include <plotjuggler_msgs/msg/statistics_values.hpp>
@@ -32,6 +35,10 @@ namespace intrometry_tests
         typename rclcpp::Subscription<t_Message>::SharedPtr subscription_;  // NOLINT
         std::atomic<std::size_t> counter_ = 0;
 
+    protected:
+        mutable std::mutex mutex_;
+        std::vector<t_Message> messages_;
+
     public:
         void subscribe(std::shared_ptr<rclcpp::Node> &node, const std::string &topic)
         {
@@ -45,6 +52,10 @@ namespace intrometry_tests
                         std::cerr << "---------------------------\n";
                         std::cerr << output.str();
                         std::cerr << std::flush;
+                        {
+                            const std::scoped_lock lock(mutex_);
+                            messages_.push_back(msg);
+                        }
                         ++counter_;
                     });
         }
@@ -52,6 +63,12 @@ namespace intrometry_tests
         [[nodiscard]] bool atLeastOne() const
         {
             return (counter_ > 0);
+        }
+
+        [[nodiscard]] std::vector<t_Message> messages() const
+        {
+            const std::scoped_lock lock(mutex_);
+            return messages_;
         }
     };
 

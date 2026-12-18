@@ -8,7 +8,15 @@
 
 #include <unordered_map>
 #include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <sstream>
+#include <string>
+#include <utility>
 
+#include <ariles2/ariles.h>
 #include <ariles2/visitors/namevalue2.h>
 #include <thread_supervisor/supervisor.h>
 
@@ -156,21 +164,31 @@ namespace
 
         void publish(const NamesPublisherPtr &names_sink, const ValuesPublisherPtr &values_sink)
         {
-            if (not flushed_)
+            if (flushed_)
             {
-                if (mutex_in_.try_lock() && mutex_out_.try_lock())
-                {
-                    const bool publish_names = data_->swap();
-                    mutex_in_.unlock();
-                    if (publish_names)
-                    {
-                        names_sink->publish(data_->message_out_->names_);
-                    }
-                    values_sink->publish(data_->message_out_->values_);
-                    flushed_ = true;
-                    mutex_out_.unlock();
-                }
+                return;
             }
+
+            const std::unique_lock<std::mutex> lock_out(mutex_out_, std::try_to_lock);
+            if (not lock_out.owns_lock())
+            {
+                return;
+            }
+
+            std::unique_lock<std::mutex> lock_in(mutex_in_, std::try_to_lock);
+            if (not lock_in.owns_lock() or flushed_)
+            {
+                return;
+            }
+
+            const bool publish_names = data_->swap();
+            lock_in.unlock();
+            if (publish_names)
+            {
+                names_sink->publish(data_->message_out_->names_);
+            }
+            values_sink->publish(data_->message_out_->values_);
+            flushed_ = true;
         }
 
 
@@ -179,12 +197,12 @@ namespace
                 const rclcpp::Time &timestamp,
                 std::atomic<uint32_t> &names_version)
         {
-            if (mutex_in_.try_lock())
+            const std::unique_lock<std::mutex> lock_in(mutex_in_, std::try_to_lock);
+            if (lock_in.owns_lock())
             {
                 ariles2::apply(writer_, source, id_);
                 data_->finalize(writer_parameters_.persistent_structure_, timestamp, names_version);
                 flushed_ = false;
-                mutex_in_.unlock();
             }
         }
     };
@@ -263,6 +281,10 @@ namespace intrometry::pjmsg_topic::sink
     protected:
         NamesPublisherPtr names_publisher_;
         ValuesPublisherPtr values_publisher_;
+
+        // serializes access to the publishers: the spin thread publishes pending
+        // sources while the user may request an immediate write at any time
+        std::mutex writer_mutex_;
 
     public:
         std::atomic<uint32_t> names_version_;
@@ -344,8 +366,20 @@ namespace intrometry::pjmsg_topic::sink
 
         void flush()
         {
+            const std::scoped_lock lock(writer_mutex_);
             sources_.tryFlush([this](WriterWrapper &writer)
                               { writer.publish(names_publisher_, values_publisher_); });
+        }
+
+
+        void writeWithoutBuffer(
+                WriterWrapper &writer,
+                const ariles2::DefaultBase &source,
+                const rclcpp::Time &timestamp)
+        {
+            const std::scoped_lock lock(writer_mutex_);
+            writer.write(source, timestamp, names_version_);
+            writer.publish(names_publisher_, values_publisher_);
         }
     };
 }  // namespace intrometry::pjmsg_topic::sink
@@ -386,20 +420,30 @@ namespace intrometry::pjmsg_topic
     }
 
 
-    void Sink::write(const std::string &id, const ariles2::DefaultBase &source, const uint64_t timestamp)
+    void Sink::write(
+            const std::string &id,
+            const ariles2::DefaultBase &source,
+            const uint64_t timestamp,
+            const bool skip_buffer)
     {
         if (pimpl_)
         {
             if (not pimpl_->sources_.tryWrite(
                         id,
                         source,
-                        [this, &source, &timestamp](WriterWrapper &writer)
+                        [this, &source, timestamp, skip_buffer](WriterWrapper &writer)
                         {
-                            writer.write(
-                                    source,
+                            const rclcpp::Time write_timestamp =
                                     (0 == timestamp) ? pimpl_->node_->now() :
-                                                       rclcpp::Time(static_cast<rcl_time_point_value_t>(timestamp)),
-                                    pimpl_->names_version_);
+                                                       rclcpp::Time(static_cast<rcl_time_point_value_t>(timestamp));
+                            if (skip_buffer)
+                            {
+                                pimpl_->writeWithoutBuffer(writer, source, write_timestamp);
+                            }
+                            else
+                            {
+                                writer.write(source, write_timestamp, pimpl_->names_version_);
+                            }
                         }))
             {
                 pimpl_->thread_supervisor_.log(

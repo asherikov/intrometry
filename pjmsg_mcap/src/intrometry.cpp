@@ -97,11 +97,8 @@ namespace
             return (message_in_->size());
         }
     };
-}  // namespace
 
 
-namespace
-{
     class WriterWrapper
     {
     public:
@@ -156,12 +153,12 @@ namespace
 
         void write(const ariles2::DefaultBase &source, const uint64_t timestamp, std::atomic<uint32_t> &names_version)
         {
-            if (mutex_in_.try_lock())
+            const std::unique_lock<std::mutex> lock_in(mutex_in_, std::try_to_lock);
+            if (lock_in.owns_lock())
             {
                 ariles2::apply(writer_, source, id_);
                 data_->finalize(writer_parameters_.persistent_structure_, timestamp, names_version);
                 flushed_ = false;
-                mutex_in_.unlock();
             }
         }
     };
@@ -322,6 +319,14 @@ namespace intrometry::pjmsg_mcap::sink
         }
 
 
+        void writeWithoutBuffer(WriterWrapper &writer, const ariles2::DefaultBase &source, const uint64_t timestamp)
+        {
+            const std::scoped_lock lock(writer_mutex_);
+            writer.write(source, timestamp, names_version_);
+            writer.serialize(mcap_writer_);
+        }
+
+
         void flush()
         {
             const std::scoped_lock lock(writer_mutex_);
@@ -338,6 +343,7 @@ namespace intrometry::pjmsg_mcap::sink
                 thread_supervisor_.log("Failed to flush MCAP file: ", e.what());
             }
         }
+
     };
 }  // namespace intrometry::pjmsg_mcap::sink
 
@@ -376,19 +382,28 @@ namespace intrometry::pjmsg_mcap
     }
 
 
-    void Sink::write(const std::string &id, const ariles2::DefaultBase &source, const uint64_t timestamp)
+    void Sink::write(
+            const std::string &id,
+            const ariles2::DefaultBase &source,
+            const uint64_t timestamp,
+            const bool skip_buffer)
     {
         if (pimpl_)
         {
             if (not pimpl_->sources_.tryWrite(
                         id,
                         source,
-                        [this, &source, &timestamp](WriterWrapper &writer)
+                        [this, &source, timestamp, skip_buffer](WriterWrapper &writer)
                         {
-                            writer.write(
-                                    source,
-                                    (0 == timestamp) ? intrometry::backend::now() : timestamp,
-                                    pimpl_->names_version_);
+                            const uint64_t write_timestamp = (0 == timestamp) ? intrometry::backend::now() : timestamp;
+                            if (skip_buffer)
+                            {
+                                pimpl_->writeWithoutBuffer(writer, source, write_timestamp);
+                            }
+                            else
+                            {
+                                writer.write(source, write_timestamp, pimpl_->names_version_);
+                            }
                         }))
             {
                 pimpl_->thread_supervisor_.log(

@@ -8,19 +8,35 @@
 
 #include "pjmsg_mcap_common.h"
 
+#include <memory>
+
 
 namespace
 {
     class PjmsgMcapComboSinkFixture : public ::testing::Test
     {
     public:
-        intrometry::ComboSink<intrometry_tests::ArilesDebug> intrometry_sink_;
+        using ComboSinkType = intrometry::ComboSink<intrometry_tests::ArilesDebug>;
+
+        std::filesystem::path directory_;
+        std::unique_ptr<ComboSinkType> intrometry_sink_;
+        static constexpr const char *sink_id_ = "combosinkfixture";
 
     public:
         PjmsgMcapComboSinkFixture()
+          : directory_(std::filesystem::temp_directory_path() / "intrometry_combo_sink")
         {
-            intrometry_sink_.initialize<intrometry::pjmsg_mcap::Sink>(
-                    intrometry::Source::Parameters(/*persistent_structure=*/true), "ComboSinkFixture");
+            std::filesystem::remove_all(directory_);
+            intrometry_sink_ = std::make_unique<ComboSinkType>();
+            intrometry_sink_->initialize<intrometry::pjmsg_mcap::Sink>(
+                    intrometry::Source::Parameters(/*persistent_structure=*/true),
+                    intrometry::pjmsg_mcap::sink::Parameters(sink_id_).directory(directory_));
+        }
+
+        ~PjmsgMcapComboSinkFixture()
+        {
+            intrometry_sink_.reset();
+            std::filesystem::remove_all(directory_);
         }
     };
 
@@ -35,11 +51,11 @@ namespace
 
 TEST_F(PjmsgMcapComboSinkFixture, Simple)
 {
-    for (intrometry_sink_.get<intrometry_tests::ArilesDebug>().size_ = 0;
-         intrometry_sink_.get<intrometry_tests::ArilesDebug>().size_ < 5;
-         ++intrometry_sink_.get<intrometry_tests::ArilesDebug>().size_)
+    for (intrometry_sink_->get<intrometry_tests::ArilesDebug>().size_ = 0;
+         intrometry_sink_->get<intrometry_tests::ArilesDebug>().size_ < 5;
+         ++intrometry_sink_->get<intrometry_tests::ArilesDebug>().size_)
     {
-        intrometry_sink_.write();
+        intrometry_sink_->write();
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
 
@@ -48,12 +64,28 @@ TEST_F(PjmsgMcapComboSinkFixture, Simple)
 
 TEST_F(PjmsgMcapComboSinkFixture, Flush)
 {
-    intrometry_sink_.get<intrometry_tests::ArilesDebug>().size_ = 3;
-    intrometry_sink_.write();
-    intrometry_sink_.flush();
+    intrometry_sink_->get<intrometry_tests::ArilesDebug>().size_ = 3;
+    intrometry_sink_->write();
+    intrometry_sink_->flush();
 
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_TRUE(true);
+}
+
+TEST_F(PjmsgMcapComboSinkFixture, ForcedSerialization)
+{
+    for (intrometry_sink_->get<intrometry_tests::ArilesDebug>().size_ = 0;
+         intrometry_sink_->get<intrometry_tests::ArilesDebug>().size_ < 5;
+         ++intrometry_sink_->get<intrometry_tests::ArilesDebug>().size_)
+    {
+        intrometry_sink_->write(0, true);
+    }
+
+    intrometry_sink_.reset();
+
+    std::size_t num_messages = 0;
+    ASSERT_NO_THROW(num_messages = intrometry_tests::countMcapMessages(directory_, sink_id_));
+    ASSERT_EQ(num_messages, 5);
 }
 
 TEST_F(PjmsgMcapMultiSinkFixture, Multi)

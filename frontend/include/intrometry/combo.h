@@ -58,10 +58,11 @@ namespace intrometry
         }
 
         /// Write all sources to sink
-        void write(const uint64_t timestamp = 0)
+        void write(const uint64_t timestamp = 0, const bool skip_buffer = false)
         {
             std::apply(
-                    [this, timestamp](auto &&...write_args) { sink_->writeBatch(timestamp, write_args...); },
+                    [this, timestamp, skip_buffer](auto &&...write_args)
+                    { sink_->writeBatch(timestamp, skip_buffer, write_args...); },
                     data_);
         }
 

@@ -48,4 +48,32 @@ namespace intrometry_tests
         }
         return (found_messages);
     }
+
+    inline std::size_t countMcapMessages(const std::filesystem::path &directory, const std::string &sink_id)
+    {
+        std::size_t num_messages = 0;
+        for (const auto &entry : std::filesystem::directory_iterator(directory))
+        {
+            if (entry.path().extension() != ".mcap")
+            {
+                continue;
+            }
+            if (not sink_id.empty())
+            {
+                const std::string filename = entry.path().filename().string();
+                if (filename.find(sink_id) == std::string::npos)
+                {
+                    continue;
+                }
+            }
+            pjmsg_mcap_wrapper::Reader reader;
+            reader.initialize(entry.path(), std::string("/intrometry/") + sink_id);
+            pjmsg_mcap_wrapper::Message message;
+            while (reader.next(message))
+            {
+                ++num_messages;
+            }
+        }
+        return (num_messages);
+    }
 }  // namespace intrometry_tests

@@ -134,7 +134,7 @@ TYPED_TEST(PjmsgMcapIntrometryFixture, MultipleSources)
 
     for (std::size_t i = 0; i < 3; ++i)
     {
-        this->intrometry_sink_->writeBatch(0, debug0, debug1);
+        this->intrometry_sink_->writeBatch(0, false, debug0, debug1);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
 
@@ -230,6 +230,25 @@ TYPED_TEST(PjmsgMcapIntrometryFixture, Flush)
     this->intrometry_sink_->retract(debug);
     this->intrometry_sink_ = nullptr;
     ASSERT_NO_THROW(ASSERT_TRUE(intrometry_tests::checkMcap(this->directory_, this->sink_id_)));
+}
+
+
+TYPED_TEST(PjmsgMcapIntrometryFixture, ForcedSerialization)
+{
+    const intrometry_tests::ArilesDebug debug{};
+    this->intrometry_sink_->assign(debug, intrometry::Source::Parameters(/*persistent_structure=*/true));
+
+    // two writes in quick succession: without forced serialization the first
+    // one is overwritten in the internal buffer before it gets serialized
+    this->intrometry_sink_->write(debug, 0, true);
+    this->intrometry_sink_->write(debug, 0, true);
+
+    this->intrometry_sink_->retract(debug);
+    this->intrometry_sink_ = nullptr;
+
+    std::size_t num_messages = 0;
+    ASSERT_NO_THROW(num_messages = intrometry_tests::countMcapMessages(this->directory_, this->sink_id_));
+    ASSERT_EQ(num_messages, 2);
 }
 
 

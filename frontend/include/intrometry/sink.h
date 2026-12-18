@@ -68,14 +68,23 @@ namespace intrometry
          * Write data. Data is copied to internal buffers, and scheduled for
          * publication.
          *
+         * If @p skip_buffer is set, the written data is serialized
+         * immediately, so it cannot be lost due to subsequent writes.
+         *
+         * @note Serialization does not imply flushing to storage, so the data
+         * may still be lost in some situations.
          * @note Does nothing if source is unassigned.
          * @note Does nothing if initialization failed.
          */
-        void write(const ariles2::DefaultBase &source, const uint64_t timestamp = 0)
+        void write(const ariles2::DefaultBase &source, const uint64_t timestamp = 0, const bool skip_buffer = false)
         {
-            write(std::string(), source, timestamp);
+            write(std::string(), source, timestamp, skip_buffer);
         }
-        virtual void write(const std::string &id, const ariles2::DefaultBase &source, const uint64_t timestamp = 0) = 0;
+        virtual void write(
+                const std::string &id,
+                const ariles2::DefaultBase &source,
+                const uint64_t timestamp = 0,
+                const bool skip_buffer = false) = 0;
 
         /**
          * Force flushing of pending telemetry data, without waiting for the
@@ -105,6 +114,12 @@ namespace intrometry
         void writeBatch(const uint64_t timestamp, t_Sources &&...sources)
         {
             ((void)write(std::forward<t_Sources>(sources), timestamp), ...);
+        }
+
+        template <class... t_Sources>
+        void writeBatch(const uint64_t timestamp, const bool skip_buffer, t_Sources &&...sources)
+        {
+            ((void)write(std::forward<t_Sources>(sources), timestamp, skip_buffer), ...);
         }
     };
 

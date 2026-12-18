@@ -97,6 +97,29 @@ TEST_F(MultiSinkCrossFixture, Simple)
 }
 
 
+TEST_F(MultiSinkCrossFixture, ForcedSerialization)
+{
+    const intrometry_tests::ArilesDebug debug{};
+    sink_->assign(debug, intrometry::Source::Parameters(/*persistent_structure=*/true));
+
+    sink_->write(debug, 0, true);
+    sink_->write(debug, 0, true);
+
+    for (std::size_t i = 0; i < 200 and values_subscription_.counter_ < 2; ++i)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ASSERT_EQ(values_subscription_.counter_, 2);
+
+    sink_->retract(debug);
+    sink_ = nullptr;
+    multi_sink_ = nullptr;
+
+    ASSERT_EQ(intrometry_tests::countMcapMessages(directory_, sink_id_), 2);
+    ASSERT_TRUE(checkReceived());
+}
+
+
 TEST_F(MultiSinkCrossFixture, Combo)
 {
     // an aggregate sink can be combined with a data container

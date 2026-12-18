@@ -10,10 +10,21 @@ foreach(TEST_NAME combo multi_sink intrometry)
     target_link_libraries(test_${TEST_BACKEND}_${TEST_NAME}
         intrometry::${TEST_BACKEND}
         pjmsg_mcap_wrapper::pjmsg_mcap_wrapper
+        thread_supervisor::thread_supervisor
         GTest::GTest
     )
     add_test(test_${TEST_BACKEND}_${TEST_NAME} test_${TEST_BACKEND}_${TEST_NAME})
 endforeach()
+
+find_package(intrometry_frontend REQUIRED)
+add_executable(test_sink_compatibility sink_compatibility.cpp)
+target_link_libraries(test_sink_compatibility
+    intrometry::frontend
+    GTest::GTest
+)
+add_test(test_sink_compatibility test_sink_compatibility)
+
+
 
 set(TEST_BACKEND pjmsg_topic)
 foreach(TEST_NAME combo multi_sink intrometry)
@@ -38,6 +49,9 @@ foreach(TEST_NAME sink_base)
     target_link_libraries(test_${TEST_NAME}
         intrometry::pjmsg_topic
         intrometry::pjmsg_mcap
+        thread_supervisor::thread_supervisor
+        rclcpp::rclcpp
+        plotjuggler_msgs::plotjuggler_msgs__rosidl_typesupport_cpp
         GTest::GTest
     )
     add_test(test_${TEST_NAME} test_${TEST_NAME})

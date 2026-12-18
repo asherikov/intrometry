@@ -85,7 +85,11 @@ namespace intrometry::pjmsg_mcap
                 const ariles2::DefaultBase &source,
                 const Source::Parameters &parameters = Source::Parameters());
         void retract(const std::string &id, const ariles2::DefaultBase &source);
-        void write(const std::string &id, const ariles2::DefaultBase &source, const uint64_t timestamp = 0);
+        void write(
+                const std::string &id,
+                const ariles2::DefaultBase &source,
+                const uint64_t timestamp = 0,
+                const bool skip_buffer = false);
         void flush();
     };
 }  // namespace intrometry::pjmsg_mcap

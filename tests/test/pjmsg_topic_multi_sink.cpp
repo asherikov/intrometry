@@ -66,7 +66,7 @@ TEST_F(PjmsgTopicMultiSinkFixture, Batch)
 
     for (std::size_t i = 0; i < 3; ++i)
     {
-        intrometry_sink_->writeBatch(0, debug0, debug1);
+        intrometry_sink_->writeBatch(0, false, debug0, debug1);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     intrometry_sink_->flush();
